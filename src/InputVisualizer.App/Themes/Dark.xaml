@@ -1,0 +1,34 @@
+<!-- Dark palette. Every key here must also exist in Light.xaml: ThemeService swaps the whole dictionary. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackground" Color="#16181C"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#E6E9ED"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#8B95A3"/>
+
+    <SolidColorBrush x:Key="ControlBackground" Color="#262A31"/>
+    <SolidColorBrush x:Key="ControlHover" Color="#30353D"/>
+    <SolidColorBrush x:Key="ControlPressed" Color="#3A4049"/>
+    <SolidColorBrush x:Key="ControlBorder" Color="#3D434C"/>
+    <SolidColorBrush x:Key="PopupBackground" Color="#20242A"/>
+    <SolidColorBrush x:Key="SelectionBackground" Color="#1F3A66"/>
+    <SolidColorBrush x:Key="StatusBarBackground" Color="#1C1F24"/>
+    <SolidColorBrush x:Key="Divider" Color="#2A2E35"/>
+    <SolidColorBrush x:Key="TrackBackground" Color="#2C3138"/>
+    <SolidColorBrush x:Key="ScrollThumb" Color="#3D434C"/>
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#525A65"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#2D7FF9"/>
+    <SolidColorBrush x:Key="AccentBorder" Color="#5C9EFF"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TraceBrush" Color="#4FC3F7"/>
+
+    <SolidColorBrush x:Key="FaceBackground" Color="#23272E"/>
+    <SolidColorBrush x:Key="FaceBorder" Color="#3D434C"/>
+    <SolidColorBrush x:Key="FaceText" Color="#C9D1DB"/>
+    <SolidColorBrush x:Key="HatFill" Color="#20242A"/>
+    <SolidColorBrush x:Key="HatStroke" Color="#5A6370"/>
+
+    <SolidColorBrush x:Key="BannerBackground" Color="#3A3217"/>
+    <SolidColorBrush x:Key="BannerBorder" Color="#6B5A1E"/>
+    <SolidColorBrush x:Key="BannerText" Color="#F2D98B"/>
+</ResourceDictionary>

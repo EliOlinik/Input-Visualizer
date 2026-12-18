@@ -18,6 +18,7 @@ It is the companion to HOTAS Controller: that app switches controllers on and of
 - **Read-only and safe.** The app uses the Windows Raw Input API: it never opens the device for exclusive use, never changes it, and needs no administrator rights.
 - If the watched controller is unplugged, its last values stay on screen with a "disconnected" banner. When you plug it back in, the app picks it up again.
 - The status bar shows how many reports per second the controller is sending.
+- **Light and dark mode.** The app starts in the same mode as Windows (Settings > Personalization > Colors > app mode). The sun/moon button at the right of the toolbar switches modes, title bar included, and the app remembers your choice from then on.
 
 ## Requirements
 
@@ -51,6 +52,7 @@ The app registers for Raw Input from HID top-level collections with usage page 0
 - Only HID game controllers are listed. Xbox controllers appear through the Windows HID driver, where the two triggers usually share a single axis (`Z`), as in DirectInput.
 - Value arrays and controls declared only on vendor-defined pages are not shown.
 - A controller that HOTAS Controller has disabled is not visible to Windows, so it is not listed here either.
+- Your light/dark choice is kept in `%LocalAppData%\InputVisualizer\settings.json`. Delete the file to follow Windows again; a damaged file is ignored.
 - Logs are written to `%LocalAppData%\InputVisualizer\logs\`, one file per day, and the last 14 are kept. When a controller is selected, the log records how its descriptor was understood (each axis with its range, each hat and each button).
 
 ## License

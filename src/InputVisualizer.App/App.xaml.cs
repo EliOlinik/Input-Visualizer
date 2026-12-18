@@ -1,9 +1,11 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using InputVisualizer.App.Fakes;
+using InputVisualizer.App.Services;
 using InputVisualizer.App.ViewModels;
 using InputVisualizer.Core.Abstractions;
+using InputVisualizer.Core.Settings;
 using InputVisualizer.Win32;
 using Serilog;
 
@@ -12,8 +14,10 @@ namespace InputVisualizer.App;
 public partial class App : Application
 {
     // Per-user folder: the app does not run elevated, so ProgramData would not be writable.
-    public static string LogDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputVisualizer", "logs");
+    public static string DataDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputVisualizer");
+
+    public static string LogDirectory { get; } = Path.Combine(DataDirectory, "logs");
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -24,7 +28,9 @@ public partial class App : Application
         Log.Information("Started (pid {Pid}, fakes={Fakes})", Environment.ProcessId, useFakes);
 
         IInputService input = useFakes ? new FakeInputService() : new RawInputService();
-        new MainWindow(new MainViewModel(input)).Show();
+        var theme = new ThemeService();
+        var settings = new SettingsStore(Path.Combine(DataDirectory, "settings.json"));
+        new MainWindow(new MainViewModel(input, theme, settings), theme).Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

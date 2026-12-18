@@ -1,9 +1,11 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using InputVisualizer.App.Services;
 using InputVisualizer.Core.Abstractions;
 using InputVisualizer.Core.Models;
+using InputVisualizer.Core.Settings;
 using InputVisualizer.Core.State;
 using Serilog;
 
@@ -13,6 +15,8 @@ namespace InputVisualizer.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IInputService _input;
+    private readonly IThemeService _theme;
+    private readonly SettingsStore _settings;
     private readonly DispatcherTimer _refreshDebounce;
 
     private IControllerSession? _session;
@@ -23,9 +27,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private long _rateWindowStartMs;
     private long _rateWindowStartCount;
 
-    public MainViewModel(IInputService input)
+    public MainViewModel(IInputService input, IThemeService theme, SettingsStore settings)
     {
         _input = input;
+        _theme = theme;
+        _settings = settings;
+
+        // Until the user picks a theme with the toolbar button, follow the Windows app mode.
+        var saved = settings.Load();
+        _isDarkMode = saved.Theme switch
+        {
+            ThemeChoice.Dark => true,
+            ThemeChoice.Light => false,
+            _ => theme.SystemPrefersDark,
+        };
+        _theme.Apply(_isDarkMode);
+
         _input.DevicesChanged += (_, _) =>
         {
             // Plugging a device in produces a burst of notifications (one per collection); refresh once.
@@ -72,6 +89,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _summaryText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeGlyph), nameof(ThemeToolTip))]
+    private bool _isDarkMode;
+
+    /// <summary>Segoe MDL2 Assets glyph for the theme button: a sun in dark mode, a moon in light mode.</summary>
+    public string ThemeGlyph => IsDarkMode ? "" : "";
+    public string ThemeToolTip => IsDarkMode ? "Switch to light mode" : "Switch to dark mode";
 
     public bool HasControllers => Controllers.Count > 0;
     public bool HasSession => _session is not null;
@@ -230,6 +255,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _rateWindowStartMs = now;
             _rateWindowStartCount = state.ReportCount;
         }
+    }
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        IsDarkMode = !IsDarkMode;
+        _theme.Apply(IsDarkMode);
+        // Once chosen here, the choice sticks instead of following Windows.
+        if (_settings.Save(new AppSettings(IsDarkMode ? ThemeChoice.Dark : ThemeChoice.Light)) is { } error)
+            Log.Warning(error, "Saving settings to {Path} failed", _settings.Path);
     }
 
     [RelayCommand]
