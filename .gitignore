@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+dist/
+
+# IDE and user-specific files
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Logs and test results
+*.log
+TestResults/
+
+# Local multi-agent coordination notes
+/scratchpad/

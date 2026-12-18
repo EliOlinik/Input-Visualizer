@@ -1,0 +1,64 @@
+# Input Visualizer: notes for agents
+
+## Introduction
+
+**What it is:** a small Windows desktop utility that shows the live input of one game controller: each axis on a running graph, buttons and hat switches. It is the read-only companion to HOTAS Controller (`../HOTAS_Controller`), with the same stack and layering. Read `README.md` for the user-facing description.
+
+**Scope:**
+- In scope: listing HID game controllers (usage page 0x01, usages 0x04/0x05/0x08), decoding their input reports, graphs, hot-plug.
+- Out of scope: changing devices in any way, remapping, calibration, force feedback, recording to file, network access, non-Windows platforms.
+- No administrator rights and no data files. Logs only, under `%LocalAppData%\InputVisualizer\logs\`.
+
+| Area | Choice |
+|---|---|
+| Language and runtime | C# on .NET 8 (SDK pinned to 8.0.425 in `global.json`) |
+| UI | WPF (`net8.0-windows`), MVVM with CommunityToolkit.Mvvm 8.4.2 |
+| Input | Windows Raw Input + HID parsing (`hid.dll` HidP_*), hand-written P/Invoke in `Win32/NativeMethods.cs` |
+| Logging | Serilog 4.4.0 with Serilog.Sinks.File 7.0.0 |
+| Tests | xUnit (`tests/InputVisualizer.Tests`), Core only |
+| Packaging | `publish.cmd` / `publish.ps1`, single file, self-contained, win-x64 |
+
+## Layout
+
+```
+src/InputVisualizer.Core    net8.0          models, HID value maths, layout building, AxisHistory, ControllerState, IInputService
+src/InputVisualizer.Win32   net8.0-windows  RawInputService / RawInputSession / RawInputDevices, NativeMethods
+src/InputVisualizer.App     net8.0-windows  WPF. AxisGraph control, view models, Fakes (--fake)
+tests/InputVisualizer.Tests xUnit on Core
+tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1, -STA) into src/InputVisualizer.App/Assets
+```
+
+- Dependencies point inward: App -> Win32 and Core; Win32 -> Core; Core -> nothing.
+- Decision logic goes in Core as pure code with tests (`HidValue`, `HatDirection`, `LayoutBuilder`, `AxisHistory`).
+- `--fake` runs the UI on `FakeInputService`; keep it in step with features so the UI can be tried and screenshotted without hardware.
+
+## How input flows
+
+- `RawInputService.Start(hwnd)` registers the three usages with `RIDEV_INPUTSINK | RIDEV_DEVNOTIFY`. `MainWindow` forwards every window message through an `HwndSource` hook. **Never mark WM_INPUT handled**: DefWindowProc must still see it.
+- `Open(controller)` re-finds the device by interface path (the Raw Input handle changes on replug), reads preparsed data, builds the layout with `LayoutBuilder`, and makes the one active `RawInputSession`. Input for other devices is dropped after reading the header.
+- A report's first byte is its report id (0 when the device has none). Only usages declared with that id are read from it; the others keep their values. Buttons are read per (report id, page, link collection) group: clear the group, then set what `HidP_GetUsages` returns.
+- `HidP_GetUsageValue` does not sign-extend. `HidValue.ToLogical` does, for fields with a negative logical minimum. `HidValue.FixRange` repairs broken ranges (max read back as -1, both limits 0).
+- Everything runs on the UI thread: the session writes `ControllerState`, and `MainViewModel.Tick` (on `CompositionTarget.Rendering`) copies it into the view models once per frame. Do not raise PropertyChanged per report; devices send up to 1000 a second.
+- `AxisHistory` folds samples into 10 ms buckets keeping min/max/last, and stores only buckets that got a sample. `AxisGraph` draws held values as steps and each bucket as a vertical min..max stroke.
+
+## App icon
+
+- A white sine wave (1.5 periods, even amplitude) on a blue gradient tile, ending in a light-blue "now" dot on the centre line, like the graphs' right edge. The faint centre line is only drawn at 32 px and up, and the stroke is thicker at 24 px and below.
+- Change the shapes in `tools/icon/Build-AppIcon.ps1` and rerun it. Never edit the `.ico` by hand. Pass a path as the first argument to also write a preview sheet with all sizes.
+- Rejected designs: a wave whose amplitude grows towards a peak read as a check mark or a "W".
+
+## Build, test, run
+
+- `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green.
+- Projects with native code use `<PlatformTarget>x64</PlatformTarget>`.
+- The app needs **no elevation**, so an agent can launch it. `--fake` is safe to screenshot. Real mode is read-only, but stop only processes you started (by pid).
+- Do not build into a folder the user is running from (locked files); ask them to close the app.
+
+## Hardware notes
+
+- Logitech G923 (046D:C266) on the user's machine: X is 16-bit (wheel), Y/Z/Rz are 8-bit pedals, one 8-way hat, 25 numbered buttons, plus 8 vendor-page (0xFF00) "buttons". Vendor pages are filtered out in `LayoutBuilder`.
+- The user confirmed live input works on real hardware (2026-12-18, first version). An agent cannot move the controls, so ask the user to re-check after changes to decoding.
+
+## Code standards and workflow
+
+Same as HOTAS Controller: nullable on, records for models, comments explain why, `[ObservableProperty]`/`[RelayCommand]`, one test file per Core class, README updated with every user-visible feature. PowerShell 5.1 is the shell (no `&&`). **When rewriting files from PowerShell, use `[IO.File]::ReadAllText/WriteAllText`**: `Get-Content -Raw` reads BOM-less UTF-8 as ANSI and mangles characters such as `·` (it happened once).
