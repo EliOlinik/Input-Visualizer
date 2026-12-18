@@ -73,7 +73,7 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 ## Hardware notes
 
 - Logitech G923 (046D:C266) on the user's machine: X is 16-bit (wheel), Y/Z/Rz are 8-bit pedals, one 8-way hat, 25 numbered buttons, plus 8 vendor-page (0xFF00) "buttons". Vendor pages are filtered out in `LayoutBuilder`.
-- The user confirmed live input works on real hardware (2026-12-18, first version). An agent cannot move the controls, so ask the user to re-check after changes to decoding.
+- The user confirmed live input works on real hardware (2026-12-18, first version). The user also confirmed it after input moved to the dedicated thread and message-only window (2026-12-18, X-56 Rhino stick and throttle). An agent cannot move the controls, so ask the user to re-check after changes to decoding.
 
 ## Code standards and workflow
 
