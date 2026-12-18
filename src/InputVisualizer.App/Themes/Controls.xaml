@@ -153,8 +153,11 @@
         </Setter>
     </Style>
 
-    <!-- ScrollBar: a thin rounded thumb, no arrow buttons. -->
-    <Style x:Key="ScrollPageButton" TargetType="RepeatButton">
+    <!-- ScrollBar: a thin rounded thumb, no arrow buttons.
+         Style keys end in "Style": a style named like a palette brush (it was once "ScrollThumb") wins the
+         DynamicResource lookup for that brush, because this dictionary is nearer, and WPF then throws
+         "Style is not a valid value for Background" whenever a scrollbar is drawn. -->
+    <Style x:Key="ScrollPageButtonStyle" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="Template">
@@ -166,7 +169,7 @@
         </Setter>
     </Style>
 
-    <Style x:Key="ScrollThumb" TargetType="Thumb">
+    <Style x:Key="ScrollThumbStyle" TargetType="Thumb">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
@@ -194,13 +197,13 @@
                     <Grid Background="{TemplateBinding Background}">
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollPageButton}"/>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollPageButtonStyle}"/>
                             </Track.DecreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb Style="{StaticResource ScrollThumb}"/>
+                                <Thumb Style="{StaticResource ScrollThumbStyle}"/>
                             </Track.Thumb>
                             <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollPageButton}"/>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollPageButtonStyle}"/>
                             </Track.IncreaseRepeatButton>
                         </Track>
                     </Grid>
@@ -219,13 +222,13 @@
                             <Grid Background="{TemplateBinding Background}">
                                 <Track x:Name="PART_Track">
                                     <Track.DecreaseRepeatButton>
-                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource ScrollPageButton}"/>
+                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource ScrollPageButtonStyle}"/>
                                     </Track.DecreaseRepeatButton>
                                     <Track.Thumb>
-                                        <Thumb Style="{StaticResource ScrollThumb}"/>
+                                        <Thumb Style="{StaticResource ScrollThumbStyle}"/>
                                     </Track.Thumb>
                                     <Track.IncreaseRepeatButton>
-                                        <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ScrollPageButton}"/>
+                                        <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ScrollPageButtonStyle}"/>
                                     </Track.IncreaseRepeatButton>
                                 </Track>
                             </Grid>
