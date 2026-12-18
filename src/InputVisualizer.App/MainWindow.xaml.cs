@@ -1,6 +1,7 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using InputVisualizer.App.Services;
 using InputVisualizer.App.ViewModels;
 
 namespace InputVisualizer.App;
@@ -8,17 +9,20 @@ namespace InputVisualizer.App;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly ThemeService _theme;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, ThemeService theme)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _theme = theme;
         DataContext = viewModel;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        _theme.ApplyTitleBar(this);
         // Raw Input delivers WM_INPUT to a window, so the service needs this window's handle and messages.
         var source = (HwndSource)PresentationSource.FromVisual(this)!;
         source.AddHook(WndProc);
