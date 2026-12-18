@@ -15,7 +15,7 @@ public class ConcurrencyTests
         [new RawButtonUsage(9, 1, 0, 0), new RawButtonUsage(9, 2, 0, 0)]));
 
     [Fact]
-    public void Snapshot_NeverSeesHalfAReport()
+    public async Task Snapshot_NeverSeesHalfAReport()
     {
         // Every "report" sets both axes to the same value and both buttons to the same state, under the lock.
         // A reader must never see the two disagree.
@@ -50,14 +50,14 @@ public class ConcurrencyTests
                 mismatches++;
         }
         stop.Cancel();
-        writer.Wait();
+        await writer;
 
         Assert.Equal(0, mismatches);
         Assert.True(state.ReportCount > 0);
     }
 
     [Fact]
-    public void History_ReadWhileWriting_AlwaysTimeOrderedAndNeverThrows()
+    public async Task History_ReadWhileWriting_AlwaysTimeOrderedAndNeverThrows()
     {
         var history = new AxisHistory(capacity: 512, bucketMs: 1);
         using var stop = new CancellationTokenSource();
@@ -80,14 +80,14 @@ public class ConcurrencyTests
             checks++;
         }
         stop.Cancel();
-        writer.Wait();
+        await writer;
 
         Assert.True(checks > 0);
         Assert.Equal(512, history.Count);
     }
 
     [Fact]
-    public void ClearHistory_WhileWriting_DoesNotThrow()
+    public async Task ClearHistory_WhileWriting_DoesNotThrow()
     {
         var state = Create();
         using var stop = new CancellationTokenSource();
@@ -101,6 +101,6 @@ public class ConcurrencyTests
         for (int i = 0; i < 2000; i++)
             state.ClearHistory();
         stop.Cancel();
-        writer.Wait();
+        await writer;
     }
 }

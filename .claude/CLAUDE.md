@@ -65,7 +65,7 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 
 ## Build, test, run
 
-- `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green.
+- `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green. Check with `dotnet build --no-incremental` before claiming 0 warnings: an incremental build skips up-to-date projects and hides their warnings (xUnit1031 in `ConcurrencyTests` slipped through that way once).
 - Projects with native code use `<PlatformTarget>x64</PlatformTarget>`.
 - The app needs **no elevation**, so an agent can launch it. `--fake` is safe to screenshot. Real mode is read-only, but stop only processes you started (by pid).
 - Do not build into a folder the user is running from (locked files); ask them to close the app.
