@@ -62,3 +62,16 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 ## Code standards and workflow
 
 Same as HOTAS Controller: nullable on, records for models, comments explain why, `[ObservableProperty]`/`[RelayCommand]`, one test file per Core class, README updated with every user-visible feature. PowerShell 5.1 is the shell (no `&&`). **When rewriting files from PowerShell, use `[IO.File]::ReadAllText/WriteAllText`**: `Get-Content -Raw` reads BOM-less UTF-8 as ANSI and mangles characters such as `·` (it happened once).
+
+## Git and GitHub workflow
+
+- Public repo `EliOlinik/Input-Visualizer` (MIT), default branch `main`.
+- `main` is protected by the ruleset `main_guard` (copied from the HOTAS repo): changes go through a **pull request** (no approval required, the user merges), and deletion and force-push are blocked. Do not push to `main` directly.
+- **Ask before anything outward-facing or hard to reverse:** merging a PR, deleting remote branches, force-pushing, changing visibility or the ruleset. Committing and pushing a feature branch and opening its PR is fine when asked.
+- **Branch names:** `dev/feature/<name>`, `dev/bugfix/<name>`, `chore/<name>`. Create the branch before making changes. One topic per PR.
+- **Stage explicitly** (`git add README.md src tests ...`), never `git add -A`, and check `git status` first: screenshots and other stray files must stay out.
+- Commit messages: short imperative subject, bullet body, then the `Co-Authored-By` trailer for the current model. A multi-line `git commit -F -` here-string fails in PowerShell 5.1; use several `-m` arguments with backtick continuations.
+- PR descriptions: summary, design notes, and a testing section saying exactly what was and was not verified on hardware (an agent can screenshot `--fake` and run real mode, but cannot move the controls). End with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Pass the body to `gh` through a variable (`$body = @'...'@`; `--body $body`), because double quotes in arguments break in 5.1.
+- `gh` may be missing from PATH in an old session: refresh `$env:Path` from the Machine and User values.
+- After the user merges: `git checkout main`, `git pull --ff-only`, then offer to delete the merged local branch.
+- LF-to-CRLF warnings on commit are expected on this machine.
