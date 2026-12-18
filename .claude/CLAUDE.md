@@ -63,6 +63,13 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 - The choice is stored by `Core/Settings/SettingsStore` in `%LocalAppData%\InputVisualizer\settings.json`. `ThemeChoice.System` (the default, or no file) follows the Windows `AppsUseLightTheme` registry value at startup. A damaged or oversized file loads as defaults; saving never throws.
 - Testing a theme change writes the user's real settings file. Check whether it existed before, and restore it (or delete it) afterwards.
 
+## Error handling
+
+- `App.OnDispatcherUnhandledException` goes through `Core/Diagnostics/ErrorThrottle`: each distinct error (type and message) is logged in full and shown **once** per run, and repeats only add a one-line summary every 10 s. Never show a modal dialog directly from that handler. A dialog runs a nested message loop that lays the window out again, so a layout error re-enters the handler inside itself. With the scrollbar bug that nested 39 dialogs deep and crashed with a stack overflow (`0xC00000FD`, seen in the Application event log, not our log).
+- The dialog is queued with `Dispatcher.BeginInvoke` at **Normal** priority, never Background: Background is below layout, so it never ran while layout failed on every pass. A `_errorDialogOpen` flag prevents a second dialog while one is open.
+- When the log ends without "Exiting", check the Windows Application event log (Application Error, id 1000) for the crash code.
+- To test this path: temporarily rename `ScrollThumbStyle` back to `ScrollThumb` in `Controls.xaml` (working copy only), run `--fake` and shrink the window so a scrollbar appears, then `git checkout` the file.
+
 ## Build, test, run
 
 - `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green. Check with `dotnet build --no-incremental` before claiming 0 warnings: an incremental build skips up-to-date projects and hides their warnings (xUnit1031 in `ConcurrencyTests` slipped through that way once).
