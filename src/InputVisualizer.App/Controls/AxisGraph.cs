@@ -91,7 +91,8 @@ public sealed class AxisGraph : FrameworkElement
         long windowMs = (long)(WindowSeconds * 1000);
         long now = NowMs;
         long from = now - windowMs;
-        int needed = (int)Math.Min(history.Count, windowMs / history.BucketMs + 2);
+        // Sized from the window, not from Count: the input thread may add buckets between the two calls.
+        int needed = (int)(windowMs / history.BucketMs + 2);
         if (_points.Length < needed)
             _points = new HistoryPoint[Math.Max(needed, _points.Length * 2)];
 

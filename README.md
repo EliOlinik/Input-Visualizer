@@ -43,6 +43,9 @@ The app icon is drawn in code by `tools\icon\Build-AppIcon.ps1`, which writes `a
 
 The app registers for Raw Input from HID top-level collections with usage page 0x01 and usage 0x04 (joystick), 0x05 (gamepad) or 0x08 (multi-axis), and asks to keep receiving input in the background (`RIDEV_INPUTSINK`). For the selected controller it reads the HID descriptor (preparsed data) once to find the axes, hats and buttons, then decodes every report with `HidP_GetUsageValue` and `HidP_GetUsages`.
 
+- **Input is received on a dedicated thread**, not the window's UI thread. Drawing, dragging or resizing the window therefore cannot delay reports or cause any to be dropped. Each report is timestamped when it arrives, so the graph's time axis reflects when the controller actually sent it, give or take a millisecond.
+- The graph stores 10 ms slices and keeps each slice's minimum, maximum and last value, so short peaks always show. The numbers next to each graph, and the buttons and hats, update once per screen frame.
+
 - Axis names come from the HID usage tables (X, Y, Z, Rx, Ry, Rz, Slider, Dial, Throttle, Rudder...). When two axes share a name, the second becomes "Slider 2".
 - The value shown is in the device's logical units, and the percentage is its position between the logical minimum and maximum. Some descriptors declare a broken range (an unsigned 16-bit maximum that reads back as -1, or both limits 0). The app then uses the full range of the field instead.
 - Vendor-defined usages (page 0xFF00 and above) are not shown, because they are device internals with no standard meaning.

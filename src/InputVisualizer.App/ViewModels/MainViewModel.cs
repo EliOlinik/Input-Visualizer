@@ -20,6 +20,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _refreshDebounce;
 
     private IControllerSession? _session;
+    // Reused every frame: the latest values are copied in under the state's lock, then read without it.
+    private ControllerSnapshot? _snapshot;
     private bool _suppressOpen;
     // The controller the user chose; kept while it is unplugged so it is picked again when it comes back.
     private string? _wantedId;
@@ -104,13 +106,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool ShowNoAxesNote => _session is not null && Axes.Count == 0;
     public bool ShowNoButtonsNote => _session is not null && Buttons.Count == 0;
 
-    public void Start(IntPtr windowHandle)
+    public void Start()
     {
-        _input.Start(windowHandle);
+        try
+        {
+            _input.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Starting input failed");
+            StatusMessage = ex.Message;
+            return;
+        }
         Refresh();
     }
-
-    public void OnWindowMessage(int message, IntPtr wParam, IntPtr lParam) => _input.OnWindowMessage(message, wParam, lParam);
 
     [RelayCommand]
     public void Refresh()
@@ -186,6 +195,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _wantedId = controller.Id;
         var state = _session.State;
+        _snapshot = state.CreateSnapshot();
         var layout = state.Layout;
         for (int i = 0; i < layout.Axes.Count; i++)
             Axes.Add(new AxisViewModel(layout.Axes[i], state.AxisHistories[i]));
@@ -214,6 +224,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _session?.Dispose();
         _session = null;
+        _snapshot = null;
         Axes.Clear();
         Buttons.Clear();
         Hats.Clear();
@@ -240,20 +251,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsPaused)
             return;
 
-        var state = session.State;
+        var snapshot = _snapshot!;
+        session.State.CopyTo(snapshot);
         for (int i = 0; i < Axes.Count; i++)
-            Axes[i].Update(state, i);
+            Axes[i].Update(snapshot, i);
         for (int i = 0; i < Buttons.Count; i++)
-            Buttons[i].IsPressed = state.Buttons[i];
+            Buttons[i].IsPressed = snapshot.Buttons[i];
         for (int i = 0; i < Hats.Count; i++)
-            Hats[i].Update(state.HatAngles[i]);
+            Hats[i].Update(snapshot.HatAngles[i]);
 
         if (now - _rateWindowStartMs >= 1000)
         {
-            long reports = state.ReportCount - _rateWindowStartCount;
+            long reports = snapshot.ReportCount - _rateWindowStartCount;
             ReportRateText = $"{reports * 1000.0 / (now - _rateWindowStartMs):0} reports/s";
             _rateWindowStartMs = now;
-            _rateWindowStartCount = state.ReportCount;
+            _rateWindowStartCount = snapshot.ReportCount;
         }
     }
 

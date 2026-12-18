@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
 using InputVisualizer.App.Services;
 using InputVisualizer.App.ViewModels;
@@ -23,18 +22,9 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         _theme.ApplyTitleBar(this);
-        // Raw Input delivers WM_INPUT to a window, so the service needs this window's handle and messages.
-        var source = (HwndSource)PresentationSource.FromVisual(this)!;
-        source.AddHook(WndProc);
-        _viewModel.Start(source.Handle);
+        // Input arrives on the service's own thread; this window only draws, once per frame.
+        _viewModel.Start();
         CompositionTarget.Rendering += OnRendering;
-    }
-
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        // Never mark WM_INPUT handled: DefWindowProc must still see it to free the input buffer.
-        _viewModel.OnWindowMessage(msg, wParam, lParam);
-        return IntPtr.Zero;
     }
 
     private void OnRendering(object? sender, EventArgs e) => _viewModel.Tick();

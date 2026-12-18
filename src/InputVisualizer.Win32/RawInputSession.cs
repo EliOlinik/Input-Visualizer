@@ -6,7 +6,11 @@ using static InputVisualizer.Win32.NativeMethods;
 
 namespace InputVisualizer.Win32;
 
-/// <summary>Decodes the HID reports of one controller into a <see cref="ControllerState"/>.</summary>
+/// <summary>
+/// Decodes the HID reports of one controller into a <see cref="ControllerState"/>. Reports are decoded on the
+/// service's input thread; <see cref="Dispose"/> comes from the UI thread. Both hold the state's lock, so the
+/// preparsed data is never freed while a report is being read.
+/// </summary>
 internal sealed unsafe class RawInputSession : IControllerSession
 {
     /// <summary>Buttons of one usage page and link collection in one report: HidP_GetUsages reads them together.</summary>
@@ -16,6 +20,7 @@ internal sealed unsafe class RawInputSession : IControllerSession
     private readonly ButtonGroup[] _buttonGroups;
     private readonly ushort[] _usageBuffer;
     private bool _disposed;
+    private volatile bool _isConnected = true;
 
     public RawInputSession(IntPtr handle, ControllerInfo controller, IntPtr preparsed, ControllerLayout layout)
     {
@@ -41,14 +46,15 @@ internal sealed unsafe class RawInputSession : IControllerSession
 
     public ControllerInfo Controller { get; }
     public ControllerState State { get; }
-    public bool IsConnected { get; private set; } = true;
+    public bool IsConnected => _isConnected;
 
-    public void MarkDisconnected() => IsConnected = false;
+    public void MarkDisconnected() => _isConnected = false;
 
     /// <summary>Processes the RAWHID block of a WM_INPUT message: one or more reports of equal size.</summary>
-    public void ProcessRawHid(byte* rawHid, int available)
+    /// <param name="arrivalMs">When the message arrived, taken before any decoding work.</param>
+    public void ProcessRawHid(byte* rawHid, int available, long arrivalMs)
     {
-        if (_disposed || available < 8)
+        if (available < 8)
             return;
         uint reportSize = *(uint*)rawHid;
         uint reportCount = *(uint*)(rawHid + 4);
@@ -56,9 +62,14 @@ internal sealed unsafe class RawInputSession : IControllerSession
         if (reportSize == 0 || (long)reportSize * reportCount > available - 8)
             return;
 
-        long now = MonotonicClock.NowMs;
-        for (uint i = 0; i < reportCount; i++)
-            ProcessReport(reports + i * reportSize, reportSize, now);
+        // One lock for the whole message: the UI never sees half a report, and Dispose waits for us.
+        lock (State.SyncRoot)
+        {
+            if (_disposed)
+                return;
+            for (uint i = 0; i < reportCount; i++)
+                ProcessReport(reports + i * reportSize, reportSize, arrivalMs);
+        }
     }
 
     private void ProcessReport(byte* report, uint length, long now)
@@ -107,9 +118,12 @@ internal sealed unsafe class RawInputSession : IControllerSession
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
-        Marshal.FreeHGlobal(_preparsed);
+        lock (State.SyncRoot)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            Marshal.FreeHGlobal(_preparsed);
+        }
     }
 }

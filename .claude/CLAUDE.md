@@ -34,11 +34,16 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 
 ## How input flows
 
-- `RawInputService.Start(hwnd)` registers the three usages with `RIDEV_INPUTSINK | RIDEV_DEVNOTIFY`. `MainWindow` forwards every window message through an `HwndSource` hook. **Never mark WM_INPUT handled**: DefWindowProc must still see it.
+- **Input has its own thread.** `RawInputService.Start()` starts a high-priority thread ("Raw input") that creates a hidden message-only window (`HWND_MESSAGE`) and registers the three usages to it with `RIDEV_INPUTSINK | RIDEV_DEVNOTIFY`. The thread does nothing else, so UI work (rendering, window drags, GC pauses) cannot delay reports, squash their timestamps or overflow the Raw Input queue. The UI window knows nothing about Raw Input.
+- `WindowProc` runs on that thread. It takes `MonotonicClock.NowMs` **first** on WM_INPUT (the arrival time), always lets DefWindowProc see WM_INPUT, and catches every exception: one escaping into native code would kill the process. Keep the WndProc delegate in a field, because native code only holds a pointer to it.
+- `DevicesChanged` is posted back to the `SynchronizationContext` captured in `Start` (the UI thread). Shutdown: `Dispose` posts `WM_STOP` (WM_APP+1), and the thread removes the registration, destroys the window, leaves the loop and unregisters the class. It is a background thread, so a hang cannot keep the process alive.
 - `Open(controller)` re-finds the device by interface path (the Raw Input handle changes on replug), reads preparsed data, builds the layout with `LayoutBuilder`, and makes the one active `RawInputSession`. Input for other devices is dropped after reading the header.
 - A report's first byte is its report id (0 when the device has none). Only usages declared with that id are read from it; the others keep their values. Buttons are read per (report id, page, link collection) group: clear the group, then set what `HidP_GetUsages` returns.
 - `HidP_GetUsageValue` does not sign-extend. `HidValue.ToLogical` does, for fields with a negative logical minimum. `HidValue.FixRange` repairs broken ranges (max read back as -1, both limits 0).
-- Everything runs on the UI thread: the session writes `ControllerState`, and `MainViewModel.Tick` (on `CompositionTarget.Rendering`) copies it into the view models once per frame. Do not raise PropertyChanged per report; devices send up to 1000 a second.
+- **Locking:** the session decodes each WM_INPUT under `ControllerState.SyncRoot`, so the UI never sees half a report. `MainViewModel.Tick` (on `CompositionTarget.Rendering`) copies the values with `ControllerState.CopyTo(snapshot)` (a reused `ControllerSnapshot`) and reads only the snapshot. The live arrays are `internal` so the App cannot read them unlocked. `AxisHistory` has its own lock, because `AxisGraph` calls `CopyWindow` during render. Lock order is always state, then history.
+- `RawInputSession.Dispose` (UI thread) takes the state lock before freeing the preparsed data, so it waits for a report being decoded. `ProcessRawHid` checks `_disposed` inside the lock. The service swaps `_session` with `Volatile`/`Interlocked`.
+- Do not raise PropertyChanged per report; devices send up to 1000 a second. The UI updates once per frame.
+- Fake mode also writes from a background thread ("Fake input", about 1 ms steps), so it exercises the same locking. `ConcurrencyTests` run a writer and a reader together to catch torn reads.
 - `AxisHistory` folds samples into 10 ms buckets keeping min/max/last, and stores only buckets that got a sample. `AxisGraph` draws held values as steps and each bucket as a vertical min..max stroke.
 
 ## App icon
@@ -60,7 +65,7 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 
 ## Build, test, run
 
-- `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green.
+- `dotnet build InputVisualizer.sln` and `dotnet test InputVisualizer.sln`: keep 0 warnings, 0 errors, all tests green. Check with `dotnet build --no-incremental` before claiming 0 warnings: an incremental build skips up-to-date projects and hides their warnings (xUnit1031 in `ConcurrencyTests` slipped through that way once).
 - Projects with native code use `<PlatformTarget>x64</PlatformTarget>`.
 - The app needs **no elevation**, so an agent can launch it. `--fake` is safe to screenshot. Real mode is read-only, but stop only processes you started (by pid).
 - Do not build into a folder the user is running from (locked files); ask them to close the app.
@@ -68,7 +73,7 @@ tools/icon/Build-AppIcon.ps1 draws the app icon with WPF (Windows PowerShell 5.1
 ## Hardware notes
 
 - Logitech G923 (046D:C266) on the user's machine: X is 16-bit (wheel), Y/Z/Rz are 8-bit pedals, one 8-way hat, 25 numbered buttons, plus 8 vendor-page (0xFF00) "buttons". Vendor pages are filtered out in `LayoutBuilder`.
-- The user confirmed live input works on real hardware (2026-12-18, first version). An agent cannot move the controls, so ask the user to re-check after changes to decoding.
+- The user confirmed live input works on real hardware (2026-12-18, first version). The user also confirmed it after input moved to the dedicated thread and message-only window (2026-12-18, X-56 Rhino stick and throttle). An agent cannot move the controls, so ask the user to re-check after changes to decoding.
 
 ## Code standards and workflow
 
@@ -82,7 +87,7 @@ Same as HOTAS Controller: nullable on, records for models, comments explain why,
 - **Branch names:** `dev/feature/<name>`, `dev/bugfix/<name>`, `chore/<name>`. Create the branch before making changes. One topic per PR.
 - **Stage explicitly** (`git add README.md src tests ...`), never `git add -A`, and check `git status` first: screenshots and other stray files must stay out.
 - Commit messages: short imperative subject, bullet body, then the `Co-Authored-By` trailer for the current model. A multi-line `git commit -F -` here-string fails in PowerShell 5.1; use several `-m` arguments with backtick continuations.
-- PR descriptions: summary, design notes, and a testing section saying exactly what was and was not verified on hardware (an agent can screenshot `--fake` and run real mode, but cannot move the controls). End with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Write the body to a file in the session scratchpad and pass `--body-file <file>` (then delete it): PowerShell 5.1 splits arguments at double quotes even when the text is in a variable (`--body $body` failed on PR #1).
+- PR descriptions: summary, design notes, and a testing section saying exactly what was and was not verified on hardware (an agent can screenshot `--fake` and run real mode, but cannot move the controls). End with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Write the body to a file in the session scratchpad and pass `--body-file <file>` (then delete it): PowerShell 5.1 splits arguments at double quotes even when the text is in a variable (`--body $body` failed on PR #1). To edit an existing PR body, never round-trip `gh pr view --json body` through a PowerShell variable: the output becomes an array of lines that `WriteAllText` joins with spaces (it flattened PR #2 once). Rewrite the whole body from a here-string instead.
 - `gh` may be missing from PATH in an old session: refresh `$env:Path` from the Machine and User values.
 - After the user merges: `git checkout main`, `git pull --ff-only`, then offer to delete the merged local branch.
 - LF-to-CRLF warnings on commit are expected on this machine.

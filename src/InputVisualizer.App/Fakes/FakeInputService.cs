@@ -1,4 +1,3 @@
-using System.Windows.Threading;
 using InputVisualizer.Core.Abstractions;
 using InputVisualizer.Core.Hid;
 using InputVisualizer.Core.Models;
@@ -8,7 +7,8 @@ namespace InputVisualizer.App.Fakes;
 
 /// <summary>
 /// Synthetic controllers for <c>--fake</c>: lets the UI be tried and screenshotted without hardware. Layouts go
-/// through the real <see cref="LayoutBuilder"/>, and the values move in recognisable patterns.
+/// through the real <see cref="LayoutBuilder"/>, and the values move in recognisable patterns. Like the real
+/// service, it writes from a background thread, so fake mode exercises the same locking.
 /// </summary>
 public sealed class FakeInputService : IInputService
 {
@@ -17,10 +17,9 @@ public sealed class FakeInputService : IInputService
     private static readonly ControllerInfo Stick = new(@"\\?\HID#FAKE_STICK", "Fake HOTAS Stick", 0x1234, 0x0001, HidUsages.Joystick);
     private static readonly ControllerInfo Pad = new(@"\\?\HID#FAKE_PAD", "Fake Gamepad", 0x1234, 0x0002, HidUsages.GamePad);
 
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(4) };
-    private FakeSession? _session;
-
-    public FakeInputService() => _timer.Tick += (_, _) => _session?.Step(MonotonicClock.NowMs);
+    private readonly CancellationTokenSource _stop = new();
+    private Thread? _thread;
+    private FakeSession? _session; // swapped by the UI thread, read by the generator thread
 
     public event EventHandler? DevicesChanged
     {
@@ -28,10 +27,19 @@ public sealed class FakeInputService : IInputService
         remove { }
     }
 
-    public void Start(IntPtr windowHandle) => _timer.Start();
-
-    public void OnWindowMessage(int message, IntPtr wParam, IntPtr lParam)
+    public void Start()
     {
+        _thread = new Thread(() =>
+        {
+            // Roughly 1 ms steps; Sleep(1) is coarser on some systems, which the reports/s figure then shows.
+            while (!_stop.IsCancellationRequested)
+            {
+                Volatile.Read(ref _session)?.Step(MonotonicClock.NowMs);
+                Thread.Sleep(1);
+            }
+        })
+        { Name = "Fake input", IsBackground = true };
+        _thread.Start();
     }
 
     public IReadOnlyList<ControllerInfo> GetControllers() => [Pad, Stick];
@@ -49,13 +57,19 @@ public sealed class FakeInputService : IInputService
                  Value(GD, HidUsages.HatSwitch, 1, 8, 4)],
                 Enumerable.Range(1, 14).Select(u => new RawButtonUsage(HidUsages.ButtonPage, (ushort)u, 0, 0)));
 
-        _session = new FakeSession(controller, new ControllerState(layout));
-        return _session;
+        var session = new FakeSession(controller, new ControllerState(layout));
+        Volatile.Write(ref _session, session);
+        return session;
     }
 
     private static RawValueUsage Value(ushort page, ushort usage, int min, int max, int bits) => new(page, usage, min, max, bits, 0, 0);
 
-    public void Dispose() => _timer.Stop();
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _thread?.Join(TimeSpan.FromSeconds(1));
+        _stop.Dispose();
+    }
 
     private sealed class FakeSession(ControllerInfo controller, ControllerState state) : IControllerSession
     {
@@ -67,6 +81,13 @@ public sealed class FakeInputService : IInputService
         public bool IsConnected => true;
 
         public void Step(long now)
+        {
+            // Applied as one report, like the real session.
+            lock (State.SyncRoot)
+                StepLocked(now);
+        }
+
+        private void StepLocked(long now)
         {
             double t = (now - _startMs) / 1000.0;
             var axes = State.Layout.Axes;
@@ -93,7 +114,7 @@ public sealed class FakeInputService : IInputService
                 State.SetHat(i, step < 8 ? h.Min + step : h.Max + 1); // two steps of "centred" per lap
             }
 
-            for (int i = 0; i < State.Buttons.Length; i++)
+            for (int i = 0; i < State.Layout.Buttons.Count; i++)
                 State.SetButton(i, ((int)(t * 4) + i * 3) % 23 == 0);
 
             State.NoteReport();
