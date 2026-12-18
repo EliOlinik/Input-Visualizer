@@ -72,6 +72,45 @@ public class ControllerStateTests
     }
 
     [Fact]
+    public void CopyTo_CopiesLatestValues()
+    {
+        var state = Create();
+        state.SetAxis(0, 1000, 10);
+        state.SetButton(1, true);
+        state.SetHat(0, 4);
+        state.NoteReport();
+
+        var snapshot = state.CreateSnapshot();
+        state.CopyTo(snapshot);
+
+        Assert.Equal(1000, snapshot.AxisValues[0]);
+        Assert.True(snapshot.AxisHasValue[0]);
+        Assert.False(snapshot.AxisHasValue[1]);
+        Assert.Equal([false, true], snapshot.Buttons);
+        Assert.Equal(180, snapshot.HatAngles[0]);
+        Assert.Equal(1, snapshot.ReportCount);
+    }
+
+    [Fact]
+    public void CopyTo_SnapshotIsIndependentCopy()
+    {
+        var state = Create();
+        var snapshot = state.CreateSnapshot();
+        state.SetButton(0, true);
+        state.CopyTo(snapshot);
+        state.SetButton(0, false);
+
+        Assert.True(snapshot.Buttons[0]); // unchanged until the next CopyTo
+    }
+
+    [Fact]
+    public void CopyTo_SnapshotOfAnotherLayout_Rejected()
+    {
+        var other = new ControllerState(LayoutBuilder.Build([], [])).CreateSnapshot();
+        Assert.Throws<ArgumentException>(() => Create().CopyTo(other));
+    }
+
+    [Fact]
     public void NoteReport_Counts()
     {
         var state = Create();

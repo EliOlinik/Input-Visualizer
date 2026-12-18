@@ -119,6 +119,75 @@ internal static unsafe class NativeMethods
         [FieldOffset(58)] public ushort UsageMax;
     }
 
+    // Message-only window and message loop for the input thread.
+    public const int WM_DESTROY = 0x0002;
+    public const int WM_APP = 0x8000;
+    public static readonly IntPtr HWND_MESSAGE = new(-3);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    public delegate IntPtr WndProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WNDCLASSEXW
+    {
+        public uint cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        public IntPtr lpszMenuName;
+        public IntPtr lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int ptX;
+        public int ptY;
+        public uint lPrivate;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern ushort RegisterClassExW(WNDCLASSEXW* windowClass);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int UnregisterClassW(IntPtr className, IntPtr instance);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr CreateWindowExW(uint exStyle, IntPtr className, IntPtr windowName, uint style,
+        int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int DestroyWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr DefWindowProcW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int GetMessageW(MSG* message, IntPtr hwnd, uint filterMin, uint filterMax);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr DispatchMessageW(MSG* message);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int PostMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern void PostQuitMessage(int exitCode);
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetModuleHandleW(IntPtr moduleName);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetRawInputDeviceList(RAWINPUTDEVICELIST* pRawInputDeviceList, ref uint puiNumDevices, uint cbSize);
 

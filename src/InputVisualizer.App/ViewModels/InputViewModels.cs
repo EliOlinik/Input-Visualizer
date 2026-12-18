@@ -22,13 +22,13 @@ public sealed partial class AxisViewModel(AxisDescriptor axis, AxisHistory histo
     [ObservableProperty]
     private string _percentText = "";
 
-    public void Update(ControllerState state, int index)
+    public void Update(ControllerSnapshot snapshot, int index)
     {
-        if (!state.AxisHasValue[index])
+        if (!snapshot.AxisHasValue[index])
             return;
-        Position = state.AxisPositions[index];
-        ValueText = state.AxisValues[index].ToString();
-        PercentText = $"{state.AxisPositions[index] * 100:0.0} %";
+        Position = snapshot.AxisPositions[index];
+        ValueText = snapshot.AxisValues[index].ToString();
+        PercentText = $"{snapshot.AxisPositions[index] * 100:0.0} %";
     }
 }
 

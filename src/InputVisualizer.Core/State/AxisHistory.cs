@@ -10,12 +10,17 @@ public readonly record struct HistoryPoint(long TimeMs, float Min, float Max, fl
 /// Controllers can report at 1000 Hz, far more than a graph can show, so samples are folded into fixed time
 /// buckets that keep their minimum and maximum: a fast flick still shows its full travel. Only buckets that
 /// received a sample are stored. Many devices only report on change, so between stored buckets the value is
-/// "held", which is how the graph draws it. Single-threaded: the UI thread both writes and reads.
+/// "held", which is how the graph draws it.
+/// </para>
+/// <para>
+/// Thread-safe: the input thread adds samples while the UI thread copies windows out for drawing. Each call
+/// holds a private lock for microseconds, so neither side waits noticeably.
 /// </para>
 /// </summary>
 public sealed class AxisHistory
 {
     private readonly HistoryPoint[] _ring;
+    private readonly object _gate = new();
     private int _start;
     private int _count;
 
@@ -30,7 +35,10 @@ public sealed class AxisHistory
 
     public int BucketMs { get; }
     public int Capacity => _ring.Length;
-    public int Count => _count;
+    public int Count
+    {
+        get { lock (_gate) return _count; }
+    }
 
     public void Add(long timeMs, float value)
     {
@@ -39,6 +47,12 @@ public sealed class AxisHistory
             bucket--;
         long bucketStart = bucket * BucketMs;
 
+        lock (_gate)
+            AddLocked(bucketStart, value);
+    }
+
+    private void AddLocked(long bucketStart, float value)
+    {
         if (_count > 0)
         {
             ref HistoryPoint newest = ref _ring[(_start + _count - 1) % _ring.Length];
@@ -70,8 +84,11 @@ public sealed class AxisHistory
 
     public void Clear()
     {
-        _start = 0;
-        _count = 0;
+        lock (_gate)
+        {
+            _start = 0;
+            _count = 0;
+        }
     }
 
     /// <summary>
@@ -81,6 +98,12 @@ public sealed class AxisHistory
     /// left edge.
     /// </summary>
     public int CopyWindow(long fromMs, Span<HistoryPoint> destination, out float? valueBefore)
+    {
+        lock (_gate)
+            return CopyWindowLocked(fromMs, destination, out valueBefore);
+    }
+
+    private int CopyWindowLocked(long fromMs, Span<HistoryPoint> destination, out float? valueBefore)
     {
         int lo = 0, hi = _count;
         while (lo < hi)
